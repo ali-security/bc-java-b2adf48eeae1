@@ -1,3 +1,46 @@
 language: java
-jdk:
-  - openjdk8
+dist: jammy
+
+# Upstream's config was only `jdk: openjdk8` with Travis' default `./gradlew assemble` / `./gradlew check`.
+# That cannot run this build: upstream's own CI (ci/test.sh) runs Gradle 8.8 on JDK 21 (prov compiles a
+# release-21 source set) and passes the per-JDK test toolchains in BC_JDK8/11/17/21 (gradle.properties
+# reads them via fromEnv, auto-detect off). The suite is split into five jobs to stay inside Travis'
+# 50-minute job limit; every leg runs whole test tasks (pqc is split from the rest of core by package).
+env:
+  global:
+    - BC_JDK8=$HOME/jdk8u432-b06
+    - BC_JDK11=$HOME/jdk-11.0.25+9
+    - BC_JDK17=$HOME/jdk-17.0.13+11
+    - BC_JDK21=$HOME/jdk-21.0.5+11
+  jobs:
+    - SEAL_LEG=core TEST_TASKS=":core:test -PexcludeTests=org.bouncycastle.pqc.*"
+    - SEAL_LEG=core-pqc TEST_TASKS=":core:test --tests org.bouncycastle.pqc.*"
+    - SEAL_LEG=prov-jdk21-jdk8 TEST_TASKS=":prov:test :prov:test8 -x :prov:test11 -x :prov:test15 -x :prov:test21"
+    - SEAL_LEG=prov-jdk11-jdk17-jdk21 TEST_TASKS=":prov:test11 :prov:test15 :prov:test21 -x :prov:test -x :prov:test8"
+    - SEAL_LEG=util-pkix-pg TEST_TASKS=":util:test :pkix:test :pg:test"
+
+before_install:
+  - date +%s > $HOME/.seal-job-start
+  - curl -fsSL --retry 3 https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u432-b06/OpenJDK8U-jdk_x64_linux_hotspot_8u432b06.tar.gz | tar xz -C $HOME
+  - curl -fsSL --retry 3 https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.25%2B9/OpenJDK11U-jdk_x64_linux_hotspot_11.0.25_9.tar.gz | tar xz -C $HOME
+  - curl -fsSL --retry 3 https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.13%2B11/OpenJDK17U-jdk_x64_linux_hotspot_17.0.13_11.tar.gz | tar xz -C $HOME
+  - curl -fsSL --retry 3 https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.5%2B11/OpenJDK21U-jdk_x64_linux_hotspot_21.0.5_11.tar.gz | tar xz -C $HOME
+  # Test vectors live in bc-test-data; TestResourceFinder walks up from user.dir for a dir named bc-test-data.
+  - curl -fsSL --retry 3 https://codeload.github.com/bcgit/bc-test-data/tar.gz/refs/tags/r1rv80 | tar xz -C $TRAVIS_BUILD_DIR/..
+  - mv $TRAVIS_BUILD_DIR/../bc-test-data-r1rv80 $TRAVIS_BUILD_DIR/../bc-test-data
+  - export JAVA_HOME=$BC_JDK21
+  - export PATH=$JAVA_HOME/bin:$PATH
+  - export JAVA_TOOL_OPTIONS=-Dfile.encoding=UTF8
+  - java -version
+
+install: true
+
+before_script:
+  # Travis kills a job after 10 minutes without output; single pqc/prov suites can run longer than that.
+  - (while sleep 240; do echo "keepalive $(date +%T) ($SEAL_LEG)"; done) &
+
+script:
+  - ./gradlew --no-daemon --console=plain -s --init-script ci/seal-init.gradle $TEST_TASKS
+
+after_script:
+  - sh .travis/wait-for-log.sh "$SEAL_LEG"

@@ -129,6 +129,8 @@ public class GOSTR3410_2012_256CmsSignVerifyDetached
 
                     params.addCertStore(certStoreBuilder.build());
                     params.setRevocationEnabled(false);
+                    // signer cert is valid 2024-02-07..2025-02-07: validate at a fixed date inside that window
+                    params.setDate(new java.util.Date(1717200000000L)); // 2024-06-01
                     certPathBuilder.build(params);
                     result = true;
                 }

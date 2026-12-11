@@ -1,0 +1,30 @@
+// Seal CI init script, shared by .travis.yml (tests) and .github/workflows/seal-build.yml (jar).
+// - Turns off the non-test gates: error-prone (runs inside javac), checkstyle / nohttp, and the
+//   jacoco agent + jacocoTestReport that every Test task is finalizedBy.
+// - Caps parallel test forks at 2 for the 2-CPU CI hosts (core/prov ask for 8 x 1536m heaps).
+// - Prints every test result plus a per-task summary line so the log states the counts.
+allprojects { p ->
+    p.afterEvaluate {
+        p.tasks.withType(JavaCompile).configureEach { c ->
+            def ep = c.options.extensions.findByName('errorprone')
+            if (ep != null) { ep.enabled = false }
+        }
+        p.tasks.withType(Checkstyle).configureEach { enabled = false }
+        p.tasks.matching { it.name.toLowerCase().contains('nohttp') || it.name.startsWith('jacoco') }.configureEach { enabled = false }
+        p.tasks.withType(Test).configureEach { t ->
+            t.maxParallelForks = 2
+            def jc = t.extensions.findByName('jacoco')
+            if (jc != null) { jc.enabled = false }
+            t.testLogging {
+                showStandardStreams = false
+                events 'passed', 'skipped', 'failed'
+                exceptionFormat 'full'
+            }
+            t.afterSuite { desc, result ->
+                if (desc.parent == null) {
+                    println("TEST SUMMARY ${t.path}: ${result.resultType} (${result.testCount} tests, ${result.successfulTestCount} passed, ${result.failedTestCount} failed, ${result.skippedTestCount} skipped)")
+                }
+            }
+        }
+    }
+}

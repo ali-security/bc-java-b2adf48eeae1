@@ -83,7 +83,8 @@ public class CheckNameConstraintsTest
         PKIXBuilderParameters buildParams = new PKIXBuilderParameters(Collections.singleton(new TrustAnchor(rootCert, null)), pathConstraints);
 
         buildParams.addCertStore(store);
-        buildParams.setDate(new Date());
+        // mal-*.crt are valid 2024-04-22..2025-04-22: validate at a fixed date inside that window
+        buildParams.setDate(new Date(1717200000000L)); // 2024-06-01
         buildParams.setRevocationEnabled(false);
         
         PKIXCertPathBuilderResult result = (PKIXCertPathBuilderResult)builder.build(buildParams);
@@ -116,6 +117,8 @@ public class CheckNameConstraintsTest
         CertPathValidator cpv = CertPathValidator.getInstance("PKIX", "BC");
         PKIXParameters param = new PKIXParameters(trust);
         param.setRevocationEnabled(false);
+        // mal-*.crt are valid 2024-04-22..2025-04-22: validate at a fixed date inside that window
+        param.setDate(new Date(1717200000000L)); // 2024-06-01
 
         cpv.validate(certPath, param);
     }
