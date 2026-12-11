@@ -92,6 +92,27 @@ public class PKCS12Util
         return pfx.getEncoded(ASN1Encoding.DER);
     }
 
+    // A PBKDF2-derived PKCS#12 key is at most 64 bytes; anything beyond this is rejected as abusive.
+    private static final BigInteger MAX_KEY_LENGTH = BigInteger.valueOf(1024);
+
+    public static int validateKeyLength(BigInteger keyLength)
+    {
+        // As with the iteration count: this sizes the PBKDF2 output, so bound it before deriving.
+        // It is also multiplied by 8 at the call sites, which overflows to a negative bit count
+        // for a large enough value.
+        if (keyLength == null || keyLength.signum() <= 0)
+        {
+            throw new IllegalStateException("keyLength must be positive");
+        }
+
+        if (keyLength.compareTo(MAX_KEY_LENGTH) > 0)
+        {
+            throw new IllegalStateException("keyLength " + keyLength + " greater than " + MAX_KEY_LENGTH);
+        }
+
+        return BigIntegers.intValueExact(keyLength);
+    }
+
     public static int validateIterationCount(BigInteger ic)
     {
         if (ic.signum() < 0)
